@@ -79,17 +79,39 @@ class AltchaClient {
 
     private ?string $scriptUrl = null;
 
+    private bool $keysLoaded = false;
+
     /**
      * <h2>AltchaClient constructor.</h2>
+     *
+     * The integration settings are NOT read here. This service is built
+     * whenever Twig is (via {@see \MauticPlugin\MauticAltchaBundle\Twig\AltchaExtension}),
+     * including during `mautic:install`, before the database tables exist -
+     * reading them eagerly made the install fail with "Table
+     * 'plugin_integration_settings' doesn't exist". They are loaded on first
+     * use instead, see {@see loadKeys()}.
      *
      * @param IntegrationHelper       $integrationHelper
      * @param UrlGeneratorInterface   $router
      */
     public function __construct(
-        IntegrationHelper $integrationHelper,
+        private readonly IntegrationHelper $integrationHelper,
         private readonly UrlGeneratorInterface $router
     ) {
-        $integrationObject = $integrationHelper->getIntegrationObject(AltchaIntegration::INTEGRATION_NAME);
+    }
+
+    /**
+     * <h2>loadKeys</h2>
+     *
+     * Reads the integration settings once, the first time any of them is needed.
+     */
+    private function loadKeys(): void {
+        if($this->keysLoaded)
+            return;
+
+        $this->keysLoaded = true;
+
+        $integrationObject = $this->integrationHelper->getIntegrationObject(AltchaIntegration::INTEGRATION_NAME);
 
         if($integrationObject instanceof AbstractIntegration) {
             $keys = $integrationObject->getKeys();
@@ -110,6 +132,8 @@ class AltchaClient {
      * @return bool True when all three Sentinel credentials are present. Sentinel takes priority over self-hosted mode when both are configured.
      */
     public function usesSentinel(): bool {
+        $this->loadKeys();
+
         return !empty($this->sentinelDomain) && !empty($this->sentinelApiKey) && !empty($this->sentinelApiSecret);
     }
 
@@ -119,6 +143,8 @@ class AltchaClient {
      * @return bool
      */
     public function hasSelfHostedSecret(): bool {
+        $this->loadKeys();
+
         return !empty($this->hmacSecret);
     }
 
@@ -140,6 +166,8 @@ class AltchaClient {
      * @return string
      */
     public function getScriptUrl(): string {
+        $this->loadKeys();
+
         return $this->scriptUrl ?? self::DEFAULT_SCRIPT_URL;
     }
 
@@ -155,6 +183,8 @@ class AltchaClient {
      * @return string
      */
     public function buildSentinelChallengeUrl(): string {
+        $this->loadKeys();
+
         $domain = rtrim((string) $this->sentinelDomain, "/");
 
         return $domain . "/v1/challenge?apiKey=" . rawurlencode((string) $this->sentinelApiKey);
@@ -174,6 +204,8 @@ class AltchaClient {
      * @return array{algorithm: string, challenge: string, salt: string, signature: string, maxNumber: int}
      */
     public function createChallenge(int $maxNumber = self::DEFAULT_MAX_NUMBER, int $expireSeconds = self::DEFAULT_EXPIRE_SECONDS): array {
+        $this->loadKeys();
+
         $altcha = new Altcha((string) $this->hmacSecret);
 
         $challenge = $altcha->createChallenge(new ChallengeOptions(

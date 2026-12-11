@@ -20,10 +20,13 @@ jobs:
         include:
           - php: "8.2"
             mautic: "^7.0"
+            xmlseclibs: "4.0.2"
           - php: "8.3"
             mautic: "^7.0"
+            xmlseclibs: "5.0.0"
           - php: "8.4"
             mautic: "^7.0"
+            xmlseclibs: "5.0.0"
 
     steps:
       - name: Checkout
@@ -36,8 +39,12 @@ jobs:
           extensions: json, mbstring, intl
           coverage: none
 
+      # robrichards/xmlseclibs: every 3.x release has security advisories, so Composer blocks them,
+      # but Mautic's javer/lightsaml dependency still requires ^3.0. Alias a fixed release (5.x, the
+      # same hotfix as the druidfi/mautic Docker image; 4.0.2 on PHP 8.2, as 5.x needs 8.3) so Mautic
+      # can be installed. CI-only; remove once upstream allows ^5.
       - name: Require Mautic ${{ matrix.mautic }}
-        run: composer require "mautic/core-lib:${{ matrix.mautic }}" --no-update --no-interaction
+        run: composer require "mautic/core-lib:${{ matrix.mautic }}" "robrichards/xmlseclibs:${{ matrix.xmlseclibs }} as 3.1.5" --no-update --no-interaction
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction

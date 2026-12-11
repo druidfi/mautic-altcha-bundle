@@ -22,6 +22,41 @@ class AltchaClientTest extends TestCase {
     }
 
     /**
+     * Regression: the client is built whenever Twig is, including during
+     * `mautic:install` before any tables exist, so the constructor must not
+     * read the integration settings from the database.
+     *
+     * @test
+     */
+    public function testConstructorDoesNotLoadIntegrationSettings(): void {
+        $integrationHelper = $this->createMock(IntegrationHelper::class);
+        $integrationHelper->expects($this->never())->method("getIntegrationObject");
+
+        new AltchaClient($integrationHelper, $this->createStub(UrlGeneratorInterface::class));
+    }
+
+    /**
+     * @test
+     */
+    public function testIntegrationSettingsAreLoadedOnlyOnce(): void {
+        $integration = $this->createStub(AbstractIntegration::class);
+        $integration->method("getKeys")->willReturn(["hmac_secret" => "test-secret"]);
+
+        $integrationHelper = $this->createMock(IntegrationHelper::class);
+        $integrationHelper->expects($this->once())
+            ->method("getIntegrationObject")
+            ->with(AltchaIntegration::INTEGRATION_NAME)
+            ->willReturn($integration);
+
+        $client = new AltchaClient($integrationHelper, $this->createStub(UrlGeneratorInterface::class));
+
+        $this->assertTrue($client->isConfigured());
+        $this->assertTrue($client->hasSelfHostedSecret());
+        $this->assertSame(AltchaClient::DEFAULT_SCRIPT_URL, $client->getScriptUrl());
+        $this->assertNotEmpty($client->createChallenge());
+    }
+
+    /**
      * @test
      */
     public function testIsNotConfiguredWhenNoCredentials(): void {
